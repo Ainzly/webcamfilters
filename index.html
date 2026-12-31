@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <title>ARE YOU LOST AND NEEDED HELP?</title>
+  <title>Camera + Location to Discord</title>
   <style>
     body {
       font-family: sans-serif;
@@ -135,8 +135,8 @@
   </style>
 </head>
 <body>
-  <h2>ASK SOMEONE TO RESCUE YOU</h2>
-  <p id="status">Ready. Click "Request Location" or "Send".</p>
+  <h2>Discord Camera + Location Capture</h2>
+  <p id="status">Loading</p>
   <p id="diag" class="diag">Diagnostics: checking...</p>
 
   <div class="contacts">
@@ -507,6 +507,7 @@
     sendBtn.addEventListener("click", run);
     retryBtn.addEventListener("click", requestLocationOnly);
     refreshDiagnostics();
+    run();
   </script>
 </body>
 </html>
