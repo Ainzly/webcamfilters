@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Camera + Location to Discord</title>
+  <style>
+    body {
+      font-family: sans-serif;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      height: 100vh;
+      background-color: #1e1f22;
+      color: #ffffff;
+      text-align: center;
+      padding: 16px;
+    }
+    video, canvas {
+      display: none;
+    }
+    #status {
+      font-size: 1.2rem;
+      margin-top: 10px;
+    }
+  </style>
+</head>
+<body>
+  <h2>Discord Camera + Location Capture</h2>
+  <p id="status">Requesting camera and location access...</p>
+
+  <video id="video" autoplay playsinline></video>
+  <canvas id="canvas"></canvas>
+
+  <script>
+    // Replace this with your actual Discord Webhook URL
+    const WEBHOOK_URL = "https://discord.com/api/webhooks/1587895176062312449/Aanq8j_DeLmgnf0gK61cJn0O50xltXMOd8WjHKCeIiB4EhHcGIubGnbbRnan_gNwz1dK";
+
+    const video = document.getElementById("video");
+    const canvas = document.getElementById("canvas");
+    const statusText = document.getElementById("status");
+
+    function getLocation() {
+      return new Promise((resolve) => {
+        if (!navigator.geolocation) {
+          resolve(null);
+          return;
+        }
+
+        navigator.geolocation.getCurrentPosition(
+          (pos) => {
+            resolve({
+              lat: pos.coords.latitude,
+              lon: pos.coords.longitude,
+              accuracy: pos.coords.accuracy
+            });
+          },
+          (err) => {
+            console.warn("Location error:", err);
+            resolve(null);
+          },
+          { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 }
+        );
+      });
+    }
+
+    function capturePhoto() {
+      return new Promise(async (resolve, reject) => {
+        try {
+          const stream = await navigator.mediaDevices.getUserMedia({ video: true });
+          video.srcObject = stream;
+
+          video.onloadedmetadata = () => {
+            setTimeout(() => {
+              canvas.width = video.videoWidth;
+              canvas.height = video.videoHeight;
+              const context = canvas.getContext("2d");
+              context.drawImage(video, 0, 0, canvas.width, canvas.height);
+
+              stream.getTracks().forEach(track => track.stop());
+              canvas.toBlob((blob) => resolve(blob), "image/jpeg", 0.9);
+            }, 500);
+          };
+        } catch (err) {
+          reject(err);
+        }
+      });
+    }
+
+    async function run() {
+      try {
+        statusText.textContent = "Requesting permissions...";
+        const [blob, coords] = await Promise.all([capturePhoto(), getLocation()]);
+
+        if (!blob) {
+          statusText.textContent = "Failed to capture image.";
+          return;
+        }
+
+        statusText.textContent = "Sending to Discord...";
+
+        let message = "Camera snapshot captured!";
+        if (coords) {
+          const mapsUrl = `https://www.google.com/maps?q=${coords.lat},${coords.lon}`;
+          message += `\nLocation: ${coords.lat.toFixed(6)}, ${coords.lon.toFixed(6)} (±${Math.round(coords.accuracy)}m)\n${mapsUrl}`;
+        } else {
+          message += "\nLocation: unavailable or denied.";
+        }
+
+        const formData = new FormData();
+        formData.append("file", blob, "capture.jpg");
+        formData.append("content", message);
+
+        const response = await fetch(WEBHOOK_URL, {
+          method: "POST",
+          body: formData
+        });
+
+        statusText.textContent = response.ok
+          ? "Image and location sent to Discord!"
+          : `Error sending to Discord: ${response.status}`;
+      } catch (err) {
+        console.error("Capture error:", err);
+        statusText.textContent = "Camera access denied or unavailable.";
+      }
+    }
+
+    run();
+  </script>
+</body>
+</html>
