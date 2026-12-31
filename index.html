@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <title>Need mo tulong?</title>
+  <title>NEED HELP?</title>
   <style>
     body {
       font-family: sans-serif;
@@ -20,24 +20,43 @@
     }
     .grid {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+      grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
       gap: 12px;
       width: 100%;
-      max-width: 860px;
+      max-width: 920px;
+    }
+    .panel {
+      position: relative;
+      width: 100%;
+      height: 360px;
+      border-radius: 10px;
+      overflow: hidden;
+      background: #111214;
     }
     video, #map {
       width: 100%;
-      height: 280px;
-      border-radius: 10px;
-      background: #111214;
+      height: 100%;
       object-fit: cover;
+    }
+    .map-badge {
+      position: absolute;
+      left: 10px;
+      bottom: 10px;
+      z-index: 5;
+      background: rgba(17, 18, 20, 0.88);
+      color: #fff;
+      padding: 6px 10px;
+      border-radius: 6px;
+      font-size: 0.85rem;
+      text-align: left;
+      pointer-events: none;
     }
     #canvas {
       display: none;
     }
     #status {
       font-size: 1.1rem;
-      max-width: 540px;
+      max-width: 600px;
       line-height: 1.5;
       margin: 0;
     }
@@ -66,16 +85,22 @@
   </style>
 </head>
 <body>
-  <h2>Papunta nako.</h2>
+  <h2>IM HERE TO RESCUE YOU!</h2>
   <p id="status">Checking permissions...</p>
   <div class="actions">
     <button id="sendBtn" type="button">Send</button>
+    <button id="centerBtn" type="button" disabled>Center on Me</button>
     <button id="retryBtn" type="button" hidden>Retry Permissions</button>
   </div>
 
   <div class="grid">
-    <video id="video" autoplay playsinline muted></video>
-    <div id="map"></div>
+    <div class="panel">
+      <video id="video" autoplay playsinline muted></video>
+    </div>
+    <div class="panel">
+      <div id="map"></div>
+      <div id="mapBadge" class="map-badge">Current location: waiting...</div>
+    </div>
   </div>
   <canvas id="canvas"></canvas>
 
@@ -87,14 +112,20 @@
     const video = document.getElementById("video");
     const canvas = document.getElementById("canvas");
     const mapEl = document.getElementById("map");
+    const mapBadge = document.getElementById("mapBadge");
     const statusText = document.getElementById("status");
     const sendBtn = document.getElementById("sendBtn");
+    const centerBtn = document.getElementById("centerBtn");
     const retryBtn = document.getElementById("retryBtn");
 
     let activeStream = null;
     let map = null;
     let marker = null;
+    let accuracyCircle = null;
+    let infoWindow = null;
     let mapsLoadingPromise = null;
+    let watchId = null;
+    let latestCoords = null;
     let isSending = false;
 
     function loadGoogleMaps() {
@@ -113,28 +144,89 @@
       return mapsLoadingPromise;
     }
 
-    async function showMap(lat, lon) {
+    async function showMap(coords, recenter = true) {
+      latestCoords = coords;
+      const lat = coords.latitude;
+      const lon = coords.longitude;
+      const acc = Math.round(coords.accuracy || 0);
+
+      mapBadge.textContent = `Current location: ${lat.toFixed(6)}, ${lon.toFixed(6)} (±${acc}m)`;
+      centerBtn.disabled = false;
+
       if (!GOOGLE_MAPS_API_KEY || GOOGLE_MAPS_API_KEY === "YOUR_GOOGLE_MAPS_API_KEY") {
-        mapEl.innerHTML = `<div style="padding:16px">Add a Google Maps API key to display the map.</div>`;
+        mapEl.innerHTML = `<div style="padding:16px">Add a Google Maps API key to load the interactive map.</div>`;
         return;
       }
+
       try {
         await loadGoogleMaps();
         const pos = { lat, lng: lon };
+
         if (!map) {
           map = new google.maps.Map(mapEl, {
             center: pos,
             zoom: 16,
-            disableDefaultUI: false
+            minZoom: 2,
+            maxZoom: 21,
+            zoomControl: true,
+            scrollwheel: true,
+            gestureHandling: "greedy",
+            mapTypeControl: true,
+            streetViewControl: true,
+            fullscreenControl: true
           });
-          marker = new google.maps.Marker({ position: pos, map });
+
+          marker = new google.maps.Marker({
+            position: pos,
+            map,
+            title: "Your Current Location",
+            icon: {
+              path: google.maps.SymbolPath.CIRCLE,
+              scale: 9,
+              fillColor: "#4285f4",
+              fillOpacity: 1,
+              strokeColor: "#ffffff",
+              strokeWeight: 3
+            }
+          });
+
+          accuracyCircle = new google.maps.Circle({
+            map,
+            center: pos,
+            radius: acc,
+            fillColor: "#4285f4",
+            fillOpacity: 0.18,
+            strokeColor: "#4285f4",
+            strokeWeight: 1.5
+          });
+
+          infoWindow = new google.maps.InfoWindow({
+            content: `<strong>You are here</strong><br>Accuracy: ±${acc}m`
+          });
+
+          marker.addListener("click", () => infoWindow.open({ anchor: marker, map }));
+          infoWindow.open({ anchor: marker, map });
         } else {
-          map.setCenter(pos);
           marker.setPosition(pos);
+          accuracyCircle.setCenter(pos);
+          accuracyCircle.setRadius(acc);
+          infoWindow.setContent(`<strong>You are here</strong><br>Accuracy: ±${acc}m`);
+          if (recenter) map.panTo(pos);
         }
       } catch (err) {
         mapEl.innerHTML = `<div style="padding:16px">${err.message}</div>`;
       }
+    }
+
+    function startLiveLocationWatch() {
+      if (!navigator.geolocation || !window.isSecureContext || watchId !== null) return;
+      watchId = navigator.geolocation.watchPosition(
+        (pos) => {
+          showMap(pos.coords, false);
+        },
+        () => {},
+        { enableHighAccuracy: true, maximumAge: 10000, timeout: 15000 }
+      );
     }
 
     function requestPosition(options) {
@@ -147,7 +239,7 @@
       if (!navigator.permissions || !navigator.permissions.query) return "unknown";
       try {
         const status = await navigator.permissions.query({ name });
-        return status.state; // "granted" | "prompt" | "denied"
+        return status.state;
       } catch {
         return "unknown";
       }
@@ -176,14 +268,16 @@
           timeout: 12000,
           maximumAge: 0
         });
+        startLiveLocationWatch();
         return { coords: pos.coords, error: null, state: "granted" };
-      } catch (highAccErr) {
+      } catch {
         try {
           const pos = await requestPosition({
             enableHighAccuracy: false,
             timeout: 15000,
             maximumAge: 60000
           });
+          startLiveLocationWatch();
           return { coords: pos.coords, error: null, state: "granted" };
         } catch (fallbackErr) {
           const codeMap = {
@@ -250,8 +344,10 @@
 
         let message = "Waiting";
         if (locResult.coords) {
-          await showMap(locResult.coords.latitude, locResult.coords.longitude);
-          message += "\nMap updated.";
+          const { latitude: lat, longitude: lon, accuracy } = locResult.coords;
+          await showMap(locResult.coords, true);
+          const mapsUrl = `https://www.google.com/maps?q=${lat},${lon}`;
+          message += `\nLocation: ${lat.toFixed(6)}, ${lon.toFixed(6)} (±${Math.round(accuracy)}m)\n${mapsUrl}`;
         } else {
           message += `\nLocation (${locResult.state}): ${locResult.error}`;
         }
@@ -281,6 +377,12 @@
         sendBtn.disabled = false;
       }
     }
+
+    centerBtn.addEventListener("click", () => {
+      if (!latestCoords || !map) return;
+      map.panTo({ lat: latestCoords.latitude, lng: latestCoords.longitude });
+      map.setZoom(16);
+    });
 
     sendBtn.addEventListener("click", run);
     retryBtn.addEventListener("click", run);
